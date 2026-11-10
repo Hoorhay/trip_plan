@@ -26,7 +26,6 @@ body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15p
 .app{max-width:540px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
 .eyebrow{font-family:var(--mono);font-size:12px;color:var(--muted);letter-spacing:.04em}
 h1{margin:2px 0 0;font-size:24px;line-height:1.1;font-weight:600;text-wrap:balance}
-.route{font-size:13px;color:var(--muted);margin-top:2px}
 button,input,textarea{font-family:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -80,8 +79,7 @@ a.chip{border-color:var(--accent);font-weight:500}
 .item .pl{font-size:15px;font-weight:600;overflow-wrap:anywhere}
 .field{display:flex;flex-direction:column;gap:4px}
 .lab{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-input[type=text],input[type=date],input[type=time],textarea{width:100%;min-height:38px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:6px 10px;font-size:14px}
-textarea{font-family:var(--mono);font-size:12px;min-height:90px;white-space:pre}
+textarea{width:100%;min-height:90px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:6px 10px;font-family:var(--mono);font-size:12px;white-space:pre}
 .btn{min-height:38px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:14px;font-weight:500}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
 .btns{display:flex;flex-wrap:wrap;gap:6px}
@@ -94,7 +92,6 @@ textarea{font-family:var(--mono);font-size:12px;min-height:90px;white-space:pre}
 .hint{font-size:12px;color:var(--muted)}
 .rules{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:3px;font-size:13px}
 .rules code{font-family:var(--mono);font-size:12px}
-[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -103,7 +100,6 @@ textarea{font-family:var(--mono);font-size:12px;min-height:90px;white-space:pre}
   <header>
     <div class="eyebrow" id="range"></div>
     <h1 id="title">Trip</h1>
-    <div class="route" id="route"></div>
     <div class="hint" id="stamp" style="margin-top:4px"></div>
   </header>
   <div id="banner"></div>
@@ -234,16 +230,12 @@ function buildTrip(text){
     for (var i = 2; i < arguments.length; i++) { var c = arguments[i]; if (c) el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); }
     return el;
   }
-  var state = { trip: { title: '', days: [], issues: [] }, tab: 'day', sel: 0, clock: null, info: { src: '', at: '' }, msg: '', persist: 'unknown', csv: '' };
+  var state = { trip: { title: '', days: [], issues: [] }, tab: 'day', sel: 0, info: { src: '', at: '' }, msg: '', persist: 'unknown', csv: '' };
 
   function now(){
     var d = new Date();
     var iso = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
     var min = d.getHours() * 60 + d.getMinutes();
-    if (state.clock) {
-      if (state.clock.date) iso = state.clock.date;
-      if (state.clock.time) { var p = state.clock.time.split(':'); min = Number(p[0]) * 60 + Number(p[1]); }
-    }
     return { iso: iso, min: min };
   }
   function diffDays(a, b){
@@ -280,8 +272,7 @@ function buildTrip(text){
     var t = state.trip, ds = t.days.filter(function(d){ return d.dateText; });
     $('title').textContent = t.title || 'Trip Plan';
     $('range').textContent = ds.length ? ds[0].dateText + ' – ' + ds[ds.length - 1].dateText : '';
-    var testInfo = state.clock ? ' · Clock: ' + (state.clock.date || '') + (state.clock.time ? ' ' + state.clock.time : '') + ' (test)' : '';
-    $('stamp').textContent = t.days.length ? 'Plan: ' + state.info.src + (state.info.at ? ' · ' + state.info.at : '') + testInfo : 'No plan loaded';
+    $('stamp').textContent = t.days.length ? 'Plan: ' + state.info.src + (state.info.at ? ' · ' + state.info.at : '') : 'No plan loaded';
   }
 
   function persistText(){
@@ -471,7 +462,7 @@ function buildTrip(text){
     sb.addEventListener('click', saveCopy);
     var rs = h('button', { type: 'button', class: 'btn', text: 'Clear saved plan' });
     rs.addEventListener('click', function(){
-      try { localStorage.removeItem(KEY.csv); localStorage.removeItem(KEY.src); localStorage.removeItem(KEY.at); localStorage.removeItem('pocket.url'); } catch (e) {}
+      try { localStorage.removeItem(KEY.csv); localStorage.removeItem(KEY.src); localStorage.removeItem(KEY.at); } catch (e) {}
       state.trip = { title: '', days: [], issues: [] }; state.info = { src: '', at: '' }; state.csv = ''; state.msg = 'Saved plan cleared.'; render();
     });
     root.appendChild(h('div', { class: 'card' },
@@ -495,45 +486,6 @@ function buildTrip(text){
     });
     root.appendChild(ic);
 
-    var cd = h('input', { type: 'date', id: 'cdate' }), ct = h('input', { type: 'time', id: 'ctime' });
-    var currentDayIso = (state.trip.days[state.sel] && state.trip.days[state.sel].iso) || '';
-    cd.value = (state.clock && state.clock.date) ? state.clock.date : currentDayIso;
-    if (state.clock && state.clock.time) ct.value = state.clock.time;
-
-    function setClock(){
-      state.clock = (cd.value || ct.value) ? { date: cd.value, time: ct.value } : null;
-      if (cd.value) initSel();
-      renderHead();
-      renderBanner();
-    }
-    cd.addEventListener('change', setClock);
-    ct.addEventListener('change', setClock);
-
-    var apply = h('button', { type: 'button', class: 'btn primary', text: 'Open Day view' });
-    apply.addEventListener('click', function(){
-      setClock();
-      state.tab = 'day';
-      render();
-    });
-
-    var real = h('button', { type: 'button', class: 'btn', text: 'Use real time' });
-    real.addEventListener('click', function(){
-      state.clock = null;
-      cd.value = currentDayIso;
-      ct.value = '';
-      initSel();
-      renderHead();
-      renderBanner();
-      state.msg = 'Using real time.';
-      render();
-    });
-
-    root.appendChild(h('div', { class: 'card' },
-      h('div', { class: 'lab', text: 'Test the clock' }),
-      h('div', { class: 'hint', text: 'Pretend it is a day and time during the trip to see the next-up banner and the greyed-out past items.' }),
-      h('div', { class: 'field' }, h('label', { class: 'lab', for: 'cdate', text: 'Date' }), cd),
-      h('div', { class: 'field' }, h('label', { class: 'lab', for: 'ctime', text: 'Time' }), ct),
-      h('div', { class: 'btns' }, apply, real)));
     return root;
   }
 
@@ -548,12 +500,12 @@ function buildTrip(text){
   }
 
   document.querySelectorAll('.tab').forEach(function(b){
-    b.addEventListener('click', function(){ state.tab = b.getAttribute('data-tab'); if (state.tab !== 'data') state.msg = ''; render(); });
+    b.addEventListener('click', function(){ state.tab = b.getAttribute('data-tab'); render(); });
   });
 
-  var saved = sget(KEY.csv);
-  if (saved && buildTrip(saved).days.length) {
-    state.trip = buildTrip(saved);
+  var saved = sget(KEY.csv), trip = saved && buildTrip(saved);
+  if (trip && trip.days.length) {
+    state.trip = trip;
     state.info = { src: sget(KEY.src) || 'saved copy', at: sget(KEY.at) || '' };
     state.csv = saved; checkPersist(true);
     initSel(); render();
@@ -576,7 +528,7 @@ function buildTrip(text){
   document.addEventListener('visibilitychange', function(){
     if (document.hidden) return;
     var n = now();
-    if (!state.clock && n.iso !== shownDate) { shownDate = n.iso; initSel(); }
+    if (n.iso !== shownDate) { shownDate = n.iso; initSel(); }
     lastMin = -1; tick();
   });
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
