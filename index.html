@@ -79,7 +79,7 @@ a.chip{border-color:var(--accent);font-weight:500}
 .item .pl{font-size:15px;font-weight:600;overflow-wrap:anywhere}
 .field{display:flex;flex-direction:column;gap:4px}
 .lab{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-textarea{width:100%;min-height:90px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:6px 10px;font-family:var(--mono);font-size:12px;white-space:pre}
+textarea{width:100%;min-height:90px;resize:vertical;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:6px 10px;font-family:var(--mono);font-size:12px;white-space:pre}
 .btn{min-height:38px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:14px;font-weight:500}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
 .btns{display:flex;flex-wrap:wrap;gap:6px}
@@ -411,11 +411,36 @@ function buildTrip(text){
     }
     root.appendChild(card);
 
+    var touchStart = null;
+    card.addEventListener('touchstart', function(e){
+      if (e.touches.length !== 1) { touchStart = null; return; }
+      touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
+    }, { passive: true });
+    card.addEventListener('touchend', function(e){
+      if (!touchStart || !e.changedTouches.length) return;
+      var dx = e.changedTouches[0].clientX - touchStart.x;
+      var dy = e.changedTouches[0].clientY - touchStart.y;
+      var dt = Date.now() - touchStart.t;
+      touchStart = null;
+      if (dt > 600 || Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      if (dx < 0 && state.sel < t.days.length - 1) { state.sel++; render(); }
+      else if (dx > 0 && state.sel > 0) { state.sel--; render(); }
+    }, { passive: true });
+
+    var todayIdx = -1;
+    for (var i = 0; i < t.days.length; i++) if (t.days[i].iso && t.days[i].iso === n.iso) { todayIdx = i; break; }
     var prev = h('button', { type: 'button', text: '← Previous' }), next = h('button', { type: 'button', class: 'primary', text: 'Next day →' });
     prev.disabled = state.sel === 0; next.disabled = state.sel === t.days.length - 1;
     prev.addEventListener('click', function(){ state.sel--; render(); });
     next.addEventListener('click', function(){ state.sel++; render(); });
-    root.appendChild(h('div', { class: 'nav' }, prev, next));
+    var nav = h('div', { class: 'nav' }, prev);
+    if (todayIdx >= 0 && todayIdx !== state.sel) {
+      var jt = h('button', { type: 'button', text: 'Today' });
+      jt.addEventListener('click', function(){ state.sel = todayIdx; render(); });
+      nav.appendChild(jt);
+    }
+    nav.appendChild(next);
+    root.appendChild(nav);
     return root;
   }
 
@@ -452,11 +477,24 @@ function buildTrip(text){
       r.readAsText(f);
     });
     var paste = h('textarea', { id: 'paste', placeholder: 'Or paste CSV text here', spellcheck: 'false' });
+    var editSrc = 'pasted text';
     var pb = h('button', { type: 'button', class: 'btn primary', text: 'Load pasted text' });
-    pb.addEventListener('click', function(){ if (paste.value.trim()) load(paste.value, 'pasted text', true); });
+    pb.addEventListener('click', function(){ if (paste.value.trim()) load(paste.value, editSrc, true); });
+    var pbtns = h('div', { class: 'btns' }, pb);
+    if (state.csv) {
+      var eb = h('button', { type: 'button', class: 'btn', text: 'Edit current plan' });
+      eb.addEventListener('click', function(){
+        paste.value = state.csv;
+        paste.style.minHeight = '220px';
+        editSrc = 'in-app editor';
+        pb.textContent = 'Save edited plan';
+        paste.focus();
+      });
+      pbtns.appendChild(eb);
+    }
     root.appendChild(h('div', { class: 'card' },
       h('div', { class: 'field' }, h('label', { class: 'lab', for: 'file', text: 'CSV file' }), file),
-      h('div', { class: 'field' }, h('label', { class: 'lab', for: 'paste', text: 'Pasted text' }), paste, h('div', { class: 'btns' }, pb))));
+      h('div', { class: 'field' }, h('label', { class: 'lab', for: 'paste', text: 'Pasted text / Quick editor' }), paste, pbtns)));
 
     var sb = h('button', { type: 'button', class: 'btn', text: 'Save a copy (CSV)' });
     sb.addEventListener('click', saveCopy);
